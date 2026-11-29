@@ -21,7 +21,9 @@ namespace NetTracker
             }
 
             var sb = new StringBuilder();
+            sb.AppendLine();
             sb.AppendLine("=== СТАТИСТИКА СЕТЕВОЙ АКТИВНОСТИ ===");
+            sb.AppendLine();
             sb.AppendLine($"Всего перехвачено соединений: {records.Count}");
             sb.AppendLine();
 
@@ -30,18 +32,37 @@ namespace NetTracker
                 .Where(r => r.Domain != NetworkMonitor.UnknownDomainText)
                 .Select(r => r.Domain)
                 .Distinct()
-                .OrderBy(d => d)
+                .OrderBy(d =>
+                {
+                    // Извлекаем домен 2-го уровня (например, "aliexpress" из "api.aliexpress.com")
+                    var parts = d.Split('.');
+                    return parts.Length >= 2 ? parts[parts.Length - 2] : d;
+                })
+                .ThenBy(d =>
+                {
+                    // Затем сортируем по зоне (TLD) (например, "com" или "ru")
+                    var parts = d.Split('.');
+                    return parts.Length >= 2 ? parts[parts.Length - 1] : string.Empty;
+                })
+                .ThenBy(d => string.Join(".", d.Split('.').Reverse())) // И в конце по поддоменам
                 .ToList();
 
             sb.AppendLine("1. Разрешенные DNS-имена:");
             sb.AppendLine(dnsNames.Count > 0 ? string.Join(", ", dnsNames) : "Нет данных");
             sb.AppendLine();
 
-            // 2. Публичные IP-адреса без DNS (не удалось разрезолвить)
+            // 2. Публичные IP-адреса без DNS (не удалось разрезолвить, сортировка математически по подсетям)
             var publicUnresolvedIps = records
                 .Where(r => r.Domain == NetworkMonitor.UnknownDomainText && IsPublicIp(r.DestIp))
                 .Select(r => r.DestIp)
                 .Distinct()
+                .OrderBy(ip =>
+                {
+                    var parts = ip.Split('.');
+                    return parts.Length == 4
+                        ? $"{parts[0].PadLeft(3, '0')}.{parts[1].PadLeft(3, '0')}.{parts[2].PadLeft(3, '0')}.{parts[3].PadLeft(3, '0')}"
+                        : ip;
+                })
                 .ToList();
 
             sb.AppendLine("2. Публичные IP-адреса (без DNS):");
@@ -53,6 +74,19 @@ namespace NetTracker
                 .Where(r => r.Domain != NetworkMonitor.UnknownDomainText && IsLoopbackIp(r.DestIp))
                 .Select(r => r.Domain)
                 .Distinct()
+                .OrderBy(d =>
+                {
+                    // Извлекаем домен 2-го уровня (например, "aliexpress" из "api.aliexpress.com")
+                    var parts = d.Split('.');
+                    return parts.Length >= 2 ? parts[parts.Length - 2] : d;
+                })
+                .ThenBy(d =>
+                {
+                    // Затем сортируем по зоне (TLD) (например, "com" или "ru")
+                    var parts = d.Split('.');
+                    return parts.Length >= 2 ? parts[parts.Length - 1] : string.Empty;
+                })
+                .ThenBy(d => string.Join(".", d.Split('.').Reverse())) // И в конце по поддоменам
                 .ToList();
 
             sb.AppendLine("3. Домены, направленные на локальный интерфейс (Loopback):");
@@ -93,6 +127,7 @@ namespace NetTracker
                     sb.AppendLine($"- {item.Ip}: {item.Count} обращений");
             }
             else sb.AppendLine("Аномалий не выявлено.");
+            sb.AppendLine();
 
             // 6. Домены с аномально высокой частотой обращений (всплески)
             var anomalousDomainBursts = records
