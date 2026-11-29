@@ -13,10 +13,12 @@ namespace NetTracker
         // Порог: сколько запросов в ОДНУ СЕКУНДУ считать аномальным всплеском
         private const int BurstThresholdPerSecond = 5;
 
-        public static string GenerateReport(IReadOnlyList<NetworkRecord> records)
+        public static string? GenerateReport(IReadOnlyList<NetworkRecord>? records)
         {
-            if (records == null || records.Count == 0)
-                return "Нет данных для генерации статистики.";
+            if (records == null || records.Count == 0) 
+            { 
+                return null; 
+            }
 
             var sb = new StringBuilder();
             sb.AppendLine("=== СТАТИСТИКА СЕТЕВОЙ АКТИВНОСТИ ===");

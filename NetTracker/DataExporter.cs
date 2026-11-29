@@ -8,17 +8,17 @@ namespace NetTracker
     /// </summary>
     public static class DataExporter
     {
-        public static void Export(IReadOnlyList<NetworkRecord> records, string filePath, ExportFormat format)
+        public static void Export(IReadOnlyList<NetworkRecord>? records, string filePath, ExportFormat format)
         {
             if (records == null || records.Count == 0)
             {
-                Console.WriteLine("\n[Экспорт] Нет данных для сохранения.");
+                AppLogger.Info("\n[Экспорт] Нет данных для сохранения.");
                 return;
             }
 
             try
             {
-                Console.WriteLine($"\n[Экспорт] Сохранение в файл: {filePath} (Формат: {format})...");
+                AppLogger.Info($"\n[Экспорт] Сохранение в файл: {filePath} (Формат: {format})...");
 
                 // Создаем директорию, если она указана, но еще не существует
                 var dir = Path.GetDirectoryName(filePath);
@@ -47,13 +47,11 @@ namespace NetTracker
                         break;
                 }
 
-                Console.WriteLine("[Экспорт] Успешно завершено.");
+                AppLogger.Info("[Экспорт] Успешно завершено.");
             }
             catch (Exception ex)
             {
-                Console.ForegroundColor = ConsoleColor.Red;
-                Console.Error.WriteLine($"\n[Ошибка экспорта] Не удалось сохранить файл: {ex.Message}");
-                Console.ResetColor();
+                AppLogger.Error($"\n[Ошибка экспорта] Не удалось сохранить файл: {ex.Message}");
             }
         }
 

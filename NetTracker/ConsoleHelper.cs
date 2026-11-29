@@ -3,6 +3,13 @@ using System.Runtime.InteropServices;
 
 namespace NetTracker
 {
+    /// <summary>
+    /// Предоставляет вспомогательные методы для работы с консольным окном Windows.
+    /// </summary>
+    /// <remarks>
+    /// Включает вызовы Win32 API для определения родительской оболочки, проверки прав администратора,
+    /// изменения Z-порядка окна (поверх других окон) и умного управления закрытием сессии.
+    /// </remarks>
     public static class ConsoleHelper
     {
         // Константы для имен оболочек
@@ -13,8 +20,52 @@ namespace NetTracker
         // Расширения
         private const string ExeExtension = ".exe";
 
+        /// <summary>    
+        /// Возвращает список идентификаторов процессов (PID), прикрепленных к текущему окну консоли.
+        /// Используется для определения того, запущена ли утилита самостоятельно (например, двойным кликом по ярлыку)  
+        /// или внутри существующей оболочки (cmd.exe, powershell.exe).
+        /// </summary>    
+        /// <param name="processList">Массив для получения списка PID.</param>    
+        /// <param name="processCount">Размер переданного массива.</param>    
+        /// <returns>Количество процессов, прикрепленных к консоли, или 0 в случае ошибки.</returns>
+        /// <remarks>
+        /// Если передать массив <paramref name="processList"/> из 1 элемента, функция вернет общее количество процессов в консоли.
+        /// </remarks>
         [DllImport("kernel32.dll")]
         private static extern uint GetConsoleProcessList(uint[] processList, uint processCount);
+
+        /// <summary>
+        /// Возвращает дескриптор (HWND) окна, связанного с вызывающим процессом консоли.
+        /// </summary>
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        private static extern IntPtr GetConsoleWindow();
+
+        /// <summary>
+        /// Изменяет размер, позицию и Z-порядок дочернего, всплывающего или окна верхнего уровня.
+        /// </summary>
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+        /// <summary>
+        /// Константа для указания Z-порядка окна. Помещает окно поверх всех остальных не-TopMost окон (даже когда оно неактивно).
+        /// </summary>
+        private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+
+        /// <summary>    
+        /// Константа для указания Z-порядка окна. Помещает окно позади всех TopMost окон (обычное поведение).
+        /// </summary>    
+        private static readonly IntPtr HWND_NOTOPMOST = new IntPtr(-2);
+
+        /// <summary>
+        /// Флаг SetWindowPos: Сохраняет текущий размер окна (игнорирует параметры cx и cy).
+        /// </summary>
+        private const uint SWP_NOSIZE = 0x0001;
+
+        /// <summary>
+        /// Флаг SetWindowPos: Сохраняет текущую позицию окна (игнорирует параметры X и Y).
+        /// </summary>
+        private const uint SWP_NOMOVE = 0x0002;
 
         /// <summary>
         /// Содержит базовую информацию о процессе, включая идентификатор родительского процесса.
@@ -137,6 +188,33 @@ namespace NetTracker
             var name = shellName.ToLower().Replace(ExeExtension, "");
             
             return name == ShellPowerShell || name == ShellPwsh;   
+        }
+
+        /// <summary>
+        /// Делает текущее окно консоли отображаемым поверх всех остальных окон.
+        /// Работает только если программа была запущена в собственном окне (не внутри существующей сессии CMD/PowerShell).
+        /// </summary>
+        public static void MakeTopMost()
+        {
+            IntPtr hWnd = GetConsoleWindow();
+            if (hWnd != IntPtr.Zero)
+            {
+                // Меняем Z-порядок окна, не изменяя его позицию и размер
+                SetWindowPos(hWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+            }
+        }
+
+        /// <summary>
+        /// Снимает атрибут "поверх всех окон" с текущего окна консоли, возвращая его в стандартный режим.
+        /// </summary>
+        public static void RestoreWindowOrder()
+        {
+            IntPtr hWnd = GetConsoleWindow();
+            if (hWnd != IntPtr.Zero)
+            {
+                // Возвращаем обычный Z-порядок, не изменяя позицию и размер
+                SetWindowPos(hWnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+            }
         }
     }
 }
