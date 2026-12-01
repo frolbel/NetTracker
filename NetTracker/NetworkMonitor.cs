@@ -1,6 +1,7 @@
 ﻿using Microsoft.Diagnostics.Tracing.Parsers;
 using Microsoft.Diagnostics.Tracing.Session;
 using System.Collections.Concurrent;
+using System.Net;
 using System.Text.RegularExpressions;
 
 namespace NetTracker
@@ -21,6 +22,11 @@ namespace NetTracker
         /// Используется для перехвата "живых" результатов резолвинга DNS-имен.
         /// </remarks>
         public const string DnsProviderName = "Microsoft-Windows-DNS-Client";
+
+        /// <summary>
+        /// Cобытие обрабатываемое провайдером "Microsoft-Windows-DNS-Client" о каждом завершении поиска DNS-имени.
+        /// </summary>
+        public const string DnsProviderEventName = "DnsQuery/Stop";
 
         /// <summary>
         /// Глобальное уникальное имя сессии ETW на уровне операционной системы Windows.
@@ -143,60 +149,120 @@ namespace NetTracker
             // Обработчик всех динамических событий (в т.ч. DNS)
             dynamicParser.All += data =>
             {
-                // Оставить только проверку провайдера:  data.ProviderName != "Microsoft-Windows-DNS-Client")
-                // Добавлять: data.EventName != "EventData" нестоит, т.к. будет происходить захват служебных сообщений
-                // перед реальными данными, которые отправляет провайдер в виде служебных мета-событий (например, событие
-                // с именем "ManifestData", которое содержит схему данных, а не сами данные)
-                if (data.ProviderName != DnsProviderName)
+                // Оставить только проверку провайдера:  data.ProviderName != "Microsoft-Windows-DNS-Client"
+                // и data.EventName != "DnsQuery/Stop"
+                if (data.ProviderName != DnsProviderName && data.EventName != DnsProviderEventName)
                 {
                     return;
                 }
-
+                                
                 var queryName = data.PayloadByName("QueryName") as string;
                 var queryResults = data.PayloadByName("QueryResults") as string;
 
-                if (!string.IsNullOrEmpty(queryName) && !string.IsNullOrEmpty(queryResults))
+                // Игнорируем пустые или неполные события (шум ETW)
+                if (string.IsNullOrEmpty(queryName) || string.IsNullOrEmpty(queryResults)) return;
+
+                // Логируем все события DNS для анализа
+                AppLogger.Trace($"[DNS Raw] {queryName} -> {queryResults}");
+
+                // Разбиваем результаты по ';'
+                var parts = queryResults.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                bool hasValidIp = false;
+
+                foreach (var part in parts)
                 {
-                    var match = Regex.Match(queryResults, @"\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b");
-                    if (match.Success)
+                    // Игнорируем CNAME (type: 5), SOA (type: 6) и прочие мета-записи
+                    if (part.StartsWith("type:", StringComparison.OrdinalIgnoreCase))
                     {
-                        string ip = match.Value;
-                        _ipToDomainMap[ip] = queryName;
+                        continue;
                     }
+
+                    if (IPAddress.TryParse(part, out IPAddress? ipAddress))
+                    {
+                        // Обработка IPv4-mapped IPv6 (например, ::ffff:47.246.133.204)
+                        if (ipAddress.IsIPv4MappedToIPv6)
+                        {
+                            ipAddress = ipAddress.MapToIPv4();
+                        }
+
+                        string cleanIp = ipAddress.ToString();
+
+                        // Добавляем в кэш
+                        if (_ipToDomainMap.TryAdd(cleanIp, queryName))
+                        {
+                            hasValidIp = true;
+                            AppLogger.Trace($"[DNS] {queryName} -> {cleanIp}");
+                        }
+                    }
+                }
+
+                if (hasValidIp)
+                {
+                    AppLogger.Debug($"[DNS] Успешно разрешен домен: {queryName}");
                 }
             };
         }
 
         /// <summary>
-        /// Настраивает Kernel-парсер для перехвата событий установки TCP-соединений.
+        /// Настраивает подписку на события сетевой активности (TCP и UDP для IPv4/IPv6) от ядра операционной системы.
         /// </summary>
-        /// <remarks>
-        /// Фильтрует события по заданным процессам и выводит информацию в консоль.
-        /// </remarks>
         private void SetupTcpIpProvider()
         {
             var kernelParser = _session!.Source.Kernel;
 
-            // Обработчик TCP-подключений
+            // --- TCP IPv4 ---
             kernelParser.TcpIpConnect += data =>
             {
-                if (string.IsNullOrEmpty(data.ProcessName) || !_targetProcesses.Contains(data.ProcessName))
-                {
-                    return;
-                }
-
-                string destIp = data.daddr.ToString();
-                string domain = _ipToDomainMap.TryGetValue(destIp, out string? mappedDomain)
-                    ? mappedDomain
-                    : UnknownDomainText;
-
-                AppLogger.Capture(OutputFormatter.FormatRecord(data.TimeStamp, destIp, data.dport, domain));
-                
-                if (_capturedRecords != null) 
-                { 
-                    _capturedRecords.Add(new NetworkRecord(data.TimeStamp, destIp, data.dport, domain)); 
-                }
+                AppLogger.Trace($"[ETW Сырые данные] TCP v4 Connect: Процесс='{data.ProcessName}' (PID={data.ProcessID}), IP={data.daddr}, Порт={data.dport}");
+                ProcessNetworkEvent(data.ProcessName, data.TimeStamp, data.daddr.ToString(), data.dport, NetworkRecord.ProtocolTcp);
             };
+
+            // --- TCP IPv6 ---
+            kernelParser.TcpIpConnectIPV6 += data =>
+            {
+                AppLogger.Trace($"[ETW Сырые данные] TCP v6 Connect: Процесс='{data.ProcessName}' (PID={data.ProcessID}), IP={data.daddr}, Порт={data.dport}");
+                ProcessNetworkEvent(data.ProcessName, data.TimeStamp, data.daddr.ToString(), data.dport, NetworkRecord.ProtocolTcp);
+            };
+
+            // --- UDP IPv4 ---
+            kernelParser.UdpIpSend += data =>
+            {
+                AppLogger.Trace($"[ETW Сырые данные] UDP v4 Send: Процесс='{data.ProcessName}' (PID={data.ProcessID}), IP={data.daddr}, Порт={data.dport}");
+                ProcessNetworkEvent(data.ProcessName, data.TimeStamp, data.daddr.ToString(), data.dport, NetworkRecord.ProtocolUdp);
+            };
+
+            // --- UDP IPv6 ---
+            kernelParser.UdpIpSendIPV6 += data =>
+            {
+                AppLogger.Trace($"[ETW Сырые данные] UDP v6 Send: Процесс='{data.ProcessName}' (PID={data.ProcessID}), IP={data.daddr}, Порт={data.dport}");
+                ProcessNetworkEvent(data.ProcessName, data.TimeStamp, data.daddr.ToString(), data.dport, NetworkRecord.ProtocolUdp);
+            };
+        }
+
+        /// <summary>
+        /// Обрабатывает единичное событие сетевой активности, проверяет принадлежность к целевому процессу и регистрирует запись.
+        /// </summary>
+        private void ProcessNetworkEvent(string processName, DateTime timeStamp, string destIp, int destPort, string protocol)
+        {
+            if (string.IsNullOrEmpty(processName) || !_targetProcesses.Contains(processName))
+            {
+                return;
+            }
+
+            AppLogger.Debug($"[Перехват] Процесс '{processName}' инициировал соединение {destIp}:{destPort} по протоколу {protocol}");
+
+            if (!_ipToDomainMap.TryGetValue(destIp, out string? domain))
+            {
+                domain = UnknownDomainText;
+                AppLogger.Debug($"[Кэш] Домен не найден для IP: {destIp}");
+            }
+
+            AppLogger.Capture(OutputFormatter.FormatRecord(timeStamp, destIp, destPort, protocol, domain));
+
+            if (_capturedRecords != null)
+            {
+                _capturedRecords.Add(new NetworkRecord(timeStamp, destIp, destPort, protocol, domain));
+            }
         }
 
         /// <summary>

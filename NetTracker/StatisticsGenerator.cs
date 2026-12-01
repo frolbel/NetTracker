@@ -3,8 +3,6 @@ using System.Text;
 
 namespace NetTracker
 {
-
-
     public static class StatisticsGenerator
     {
         // Порог, выше которого количество запросов считается "подозрительно частым"
@@ -15,10 +13,8 @@ namespace NetTracker
 
         public static string? GenerateReport(IReadOnlyList<NetworkRecord>? records)
         {
-            if (records == null || records.Count == 0) 
-            { 
-                return null; 
-            }
+            if (records == null || records.Count == 0)
+                return null;
 
             var sb = new StringBuilder();
             sb.AppendLine();
@@ -27,248 +23,281 @@ namespace NetTracker
             sb.AppendLine($"Всего перехвачено соединений: {records.Count}");
             sb.AppendLine();
 
-            // 1. DNS имена через запятую (уникальные, сортировка по алфавиту)
+            // Предварительная фильтрация базовых групп для оптимизации
             var dnsRecords = records.Where(r => r.Domain != NetworkMonitor.UnknownDomainText).ToList();
+            var publicIpRecords = records.Where(r => r.Domain == NetworkMonitor.UnknownDomainText && IsPublicIp(r.DestIp)).ToList();
+            var loopbackRecords = records.Where(r => r.Domain != NetworkMonitor.UnknownDomainText && IsLoopbackIp(r.DestIp)).ToList();
 
-            var dnsNames = dnsRecords
-                .Select(r => r.Domain)
-                .Distinct()
-                .OrderBy(d =>
-                {
-                    // Извлекаем домен 2-го уровня (например, "aliexpress" из "api.aliexpress.com")
-                    var parts = d.Split('.');
-                    return parts.Length >= 2 ? parts[parts.Length - 2] : d;
-                })
-                .ThenBy(d =>
-                {
-                    // Затем сортируем по зоне (TLD) (например, "com" или "ru")
-                    var parts = d.Split('.');
-                    return parts.Length >= 2 ? parts[parts.Length - 1] : string.Empty;
-                })
-                .ThenBy(d => string.Join(".", d.Split('.').Reverse())) // И в конце по поддоменам
-                .ToList();
+            var section = 1;
 
-            sb.AppendLine("1. Разрешенные DNS-имена:");
-            sb.AppendLine(dnsNames.Count > 0 ? string.Join(", ", dnsNames) : "Нет данных");
-            sb.AppendLine();
+            // --- БАЗОВАЯ СТАТИСТИКА ---
+            AppendDnsSection(sb, dnsRecords, ref section);
+            AppendDnsWithPortsSection(sb, dnsRecords, ref section);
 
-            // 2. DNS имена через запятую с указанием портов
-            dnsNames = dnsRecords
-                .GroupBy(r => r.Domain)
-                .Select(g => new
-                {
-                    Domain = g.Key,
-                    Ports = string.Join(", ", g.Select(x => x.DestPort).Distinct().OrderBy(p => p))
-                })
-                .OrderBy(x =>
-                {
-                    var parts = x.Domain.Split('.');
-                    return parts.Length >= 2 ? parts[parts.Length - 2] : x.Domain;
-                })
-                .ThenBy(x =>
-                {
-                    var parts = x.Domain.Split('.');
-                    return parts.Length >= 2 ? parts[parts.Length - 1] : string.Empty;
-                })
-                .ThenBy(x => string.Join(".", x.Domain.Split('.').Reverse()))
-                .Select(x => $"{x.Domain}:({x.Ports})")
-                .ToList();
+            AppendPublicIpSection(sb, publicIpRecords, ref section);
+            AppendPublicIpWithPortsSection(sb, publicIpRecords, ref section);
 
-            sb.AppendLine("2. Разрешенные DNS-имена с указанием портов:");
-            sb.AppendLine(dnsNames.Count > 0 ? string.Join(", ", dnsNames) : "Нет данных");
-            if (dnsNames.Count > 0)
-            {
-                var allDnsPorts = string.Join(", ", dnsRecords.Select(r => r.DestPort).Distinct().OrderBy(p => p));
-                sb.AppendLine($"Используемые порты: {allDnsPorts}");
-            }
-            sb.AppendLine();
+            AppendLoopbackSection(sb, loopbackRecords, ref section);
+            AppendLoopbackWithPortsSection(sb, loopbackRecords, ref section);
 
-            // 3. Публичные IP-адреса без DNS (не удалось разрезолвить, сортировка математически по подсетям)
-            var publicIpRecords = records
-                .Where(r => r.Domain == NetworkMonitor.UnknownDomainText && IsPublicIp(r.DestIp))
-                .ToList();
+            // --- АНОМАЛИИ И ВСПЛЕСКИ ---
+            AppendFrequentDnsSection(sb, dnsRecords, ref section);
+            AppendFrequentIpsSection(sb, publicIpRecords, ref section);
 
-            var publicUnresolvedIps = publicIpRecords
-                .Select(r => r.DestIp)
-                .Distinct()
-                .OrderBy(ip =>
-                {
-                    var parts = ip.Split('.');
-                    return parts.Length == 4
-                        ? $"{parts[0].PadLeft(3, '0')}.{parts[1].PadLeft(3, '0')}.{parts[2].PadLeft(3, '0')}.{parts[3].PadLeft(3, '0')}"
-                        : ip;
-                })
-                .ToList();
-
-            sb.AppendLine("3. Публичные IP-адреса (без DNS):");
-            sb.AppendLine(publicUnresolvedIps.Count > 0 ? string.Join(", ", publicUnresolvedIps) : "Нет данных");
-            sb.AppendLine();
-
-            // 4. Публичные IP-адреса без DNS с указанием портов
-            publicUnresolvedIps = publicIpRecords
-                .GroupBy(r => r.DestIp)
-                .Select(g => new
-                {
-                    Ip = g.Key,
-                    Ports = string.Join(", ", g.Select(x => x.DestPort).Distinct().OrderBy(p => p))
-                })
-                .OrderBy(x =>
-                {
-                    var parts = x.Ip.Split('.');
-                    return parts.Length == 4
-                        ? $"{parts[0].PadLeft(3, '0')}.{parts[1].PadLeft(3, '0')}.{parts[2].PadLeft(3, '0')}.{parts[3].PadLeft(3, '0')}"
-                        : x.Ip;
-                })
-                .Select(x => $"{x.Ip}:({x.Ports})")
-                .ToList();
-
-            sb.AppendLine("4. Публичные IP-адреса (без DNS с указанием портов):");
-            sb.AppendLine(publicUnresolvedIps.Count > 0 ? string.Join(", ", publicUnresolvedIps) : "Нет данных");
-            if (publicUnresolvedIps.Count > 0)
-            {
-                var allIpPorts = string.Join(", ", publicIpRecords.Select(r => r.DestPort).Distinct().OrderBy(p => p));
-                sb.AppendLine($"Используемые порты: {allIpPorts}");
-            }
-            sb.AppendLine();
-
-            // 5. Домены, которые резолвятся на loopback (127.0.0.1 / ::1)
-            var loopbackRecords = records
-                .Where(r => r.Domain != NetworkMonitor.UnknownDomainText && IsLoopbackIp(r.DestIp))
-                .ToList();
-
-            var loopbackDomains = loopbackRecords
-                .Select(r => r.Domain)
-                .Distinct()
-                .OrderBy(d =>
-                {
-                    // Извлекаем домен 2-го уровня (например, "aliexpress" из "api.aliexpress.com")
-                    var parts = d.Split('.');
-                    return parts.Length >= 2 ? parts[parts.Length - 2] : d;
-                })
-                .ThenBy(d =>
-                {
-                    // Затем сортируем по зоне (TLD) (например, "com" или "ru")
-                    var parts = d.Split('.');
-                    return parts.Length >= 2 ? parts[parts.Length - 1] : string.Empty;
-                })
-                .ThenBy(d => string.Join(".", d.Split('.').Reverse())) // И в конце по поддоменам
-                .ToList();
-
-            sb.AppendLine("5. Домены, направленные на локальный интерфейс (Loopback):");
-            sb.AppendLine(loopbackDomains.Count > 0 ? string.Join(", ", loopbackDomains) : "Нет данных");
-            sb.AppendLine();
-
-            // 6. Домены, которые резолвятся на loopback с указанием портов
-            loopbackDomains = loopbackRecords
-                .GroupBy(r => r.Domain)
-                .Select(g => new
-                {
-                    Domain = g.Key,
-                    Ports = string.Join(", ", g.Select(x => x.DestPort).Distinct().OrderBy(p => p))
-                })
-                .OrderBy(x =>
-                {
-                    var parts = x.Domain.Split('.');
-                    return parts.Length >= 2 ? parts[parts.Length - 2] : x.Domain;
-                })
-                .ThenBy(x =>
-                {
-                    var parts = x.Domain.Split('.');
-                    return parts.Length >= 2 ? parts[parts.Length - 1] : string.Empty;
-                })
-                .ThenBy(x => string.Join(".", x.Domain.Split('.').Reverse()))
-                .Select(x => $"{x.Domain}:({x.Ports})")
-                .ToList();
-
-            sb.AppendLine("6. Домены, направленные на локальный интерфейс (Loopback с указанием портов):");
-            sb.AppendLine(loopbackDomains.Count > 0 ? string.Join(", ", loopbackDomains) : "Нет данных");
-            if (loopbackDomains.Count > 0)
-            {
-                var allLoopbackPorts = string.Join(", ", loopbackRecords.Select(r => r.DestPort).Distinct().OrderBy(p => p));
-                sb.AppendLine($"Используемые порты: {allLoopbackPorts}");
-            }
-            sb.AppendLine();
-
-            // 7. Домены с аномально высоким числом обращений
-            var anomalousDomains = records
-                .Where(r => r.Domain != NetworkMonitor.UnknownDomainText)
-                .GroupBy(r => r.Domain)
-                .Select(g => new { Domain = g.Key, Count = g.Count() })
-                .Where(x => x.Count >= AnomalyThreshold)
-                .OrderByDescending(x => x.Count)
-                .ToList();
-
-            sb.AppendLine($"7. Частые обращения к DNS (>= {AnomalyThreshold} раз):");
-            if (anomalousDomains.Count > 0)
-            {
-                foreach (var item in anomalousDomains)
-                    sb.AppendLine($"- {item.Domain}: {item.Count} обращений");
-            }
-            else sb.AppendLine("Аномалий не выявлено.");
-            sb.AppendLine();
-
-            // 8. Публичные неразрешенные IP с аномально высоким числом обращений
-            var anomalousIps = records
-                .Where(r => r.Domain == NetworkMonitor.UnknownDomainText && IsPublicIp(r.DestIp))
-                .GroupBy(r => r.DestIp)
-                .Select(g => new { Ip = g.Key, Count = g.Count() })
-                .Where(x => x.Count >= AnomalyThreshold)
-                .OrderByDescending(x => x.Count)
-                .ToList();
-
-            sb.AppendLine($"8. Частые обращения к прямым публичным IP (>= {AnomalyThreshold} раз):");
-            if (anomalousIps.Count > 0)
-            {
-                foreach (var item in anomalousIps)
-                    sb.AppendLine($"- {item.Ip}: {item.Count} обращений");
-            }
-            else sb.AppendLine("Аномалий не выявлено.");
-            sb.AppendLine();
-
-            // 9. Домены с аномально высокой частотой обращений (всплески)
-            var anomalousDomainBursts = records
-                .Where(r => r.Domain != NetworkMonitor.UnknownDomainText)
-                // Группируем по домену и конкретной секунде (отбрасываем миллисекунды)
-                .GroupBy(r => new { r.Domain, Time = new DateTime(r.TimeStamp.Year, r.TimeStamp.Month, r.TimeStamp.Day, r.TimeStamp.Hour, r.TimeStamp.Minute, r.TimeStamp.Second) })
-                .Select(g => new { g.Key.Domain, g.Key.Time, Count = g.Count() })
-                .Where(x => x.Count >= BurstThresholdPerSecond)
-                .OrderByDescending(x => x.Count)
-                .ToList();
-
-            sb.AppendLine($"9. Аномальные всплески к DNS (>= {BurstThresholdPerSecond} запросов в секунду):");
-            if (anomalousDomainBursts.Count > 0)
-            {
-                foreach (var item in anomalousDomainBursts.Take(20)) // Берем топ 20, чтобы не засорять вывод
-                    sb.AppendLine($"- {item.Domain}: {item.Count} обращений за 1 сек ({item.Time:HH:mm:ss})");
-            }
-            else sb.AppendLine("Всплесков не выявлено.");
-            sb.AppendLine();
-
-            // 10. Публичные IP (без DNS) с аномально высокой частотой обращений
-            var anomalousIpBursts = records
-                .Where(r => r.Domain == NetworkMonitor.UnknownDomainText && IsPublicIp(r.DestIp))
-                .GroupBy(r => new { r.DestIp, Time = new DateTime(r.TimeStamp.Year, r.TimeStamp.Month, r.TimeStamp.Day, r.TimeStamp.Hour, r.TimeStamp.Minute, r.TimeStamp.Second) })
-                .Select(g => new { g.Key.DestIp, g.Key.Time, Count = g.Count() })
-                .Where(x => x.Count >= BurstThresholdPerSecond)
-                .OrderByDescending(x => x.Count)
-                .ToList();
-
-            sb.AppendLine($"10. Аномальные всплески к прямым публичным IP (>= {BurstThresholdPerSecond} запросов в секунду):");
-            if (anomalousIpBursts.Count > 0)
-            {
-                foreach (var item in anomalousIpBursts.Take(20))
-                    sb.AppendLine($"- {item.DestIp}: {item.Count} обращений за 1 сек ({item.Time:HH:mm:ss})");
-            }
-            else sb.AppendLine("Всплесков не выявлено.");
+            AppendDnsBurstsSection(sb, dnsRecords, ref section);
+            AppendIpBurstsSection(sb, publicIpRecords, ref section);
 
             return sb.ToString();
         }
 
+        /// <summary>
+        /// Упорядочивает коллекцию доменных имен по иерархии.
+        /// </summary>
+        /// <param name="domains">Коллекция уникальных доменных имен для сортировки.</param>
+        /// <returns>Отсортированная последовательность доменных имен.</returns>
+        /// <remarks>
+        /// Сортировка выполняется сначала по домену второго уровня (SLD), затем по зоне (TLD), 
+        /// и в последнюю очередь — по поддоменам. Это позволяет визуально сгруппировать родственные адреса.
+        /// </remarks>
+        private static IOrderedEnumerable<string> OrderDomains(IEnumerable<string> domains)
+        {
+            return domains
+                .OrderBy(d => { var p = d.Split('.'); return p.Length >= 2 ? p[p.Length - 2] : d; })
+                .ThenBy(d => { var p = d.Split('.'); return p.Length >= 2 ? p[p.Length - 1] : string.Empty; })
+                .ThenBy(d => string.Join(".", d.Split('.').Reverse()));
+        }
+
+        /// <summary>
+        /// Упорядочивает коллекцию IP-адресов.
+        /// </summary>
+        /// <param name="ips">Коллекция уникальных IP-адресов для сортировки.</param>
+        /// <returns>Отсортированная последовательность IP-адресов.</returns>
+        /// <remarks>
+        /// IPv4-адреса сортируются математически (по значению октетов с добавлением ведущих нулей), 
+        /// что позволяет точно сгруппировать адреса из одних подсетей. IPv6-адреса сортируются как строки.
+        /// </remarks>
+        private static IOrderedEnumerable<string> OrderIps(IEnumerable<string> ips)
+        {
+            return ips.OrderBy(ip =>
+            {
+                var p = ip.Split('.');
+                return p.Length == 4 ? $"{p[0].PadLeft(3, '0')}.{p[1].PadLeft(3, '0')}.{p[2].PadLeft(3, '0')}.{p[3].PadLeft(3, '0')}" : ip;
+            });
+        }
+
+        /// <summary>
+        /// Извлекает уникальные комбинации портов и протоколов из указанной группы сетевых записей, 
+        /// упорядочивает их (сначала по номеру порта, затем по имени протокола) и склеивает в единую строку.
+        /// </summary>
+        /// <param name="group">Группа сетевых записей, для которых необходимо получить список портов.</param>
+        /// <returns>Строка с перечислением портов и протоколов через запятую (например, "80/TCP, 443/TCP, 53/UDP").</returns>
+        private static string GetPortsString(IEnumerable<NetworkRecord> group)
+        {
+            return string.Join(", ", group
+                .Select(x => new { x.DestPort, x.Protocol })
+                .Distinct()
+                .OrderBy(x => x.DestPort)
+                .ThenBy(x => x.Protocol)
+                .Select(x => $"{x.DestPort}/{x.Protocol}"));
+        }
+
+        /// <summary>
+        /// Формирует и добавляет раздел отчета со списком уникальных разрешенных DNS-имен.
+        /// </summary>
+        /// <param name="sb">Объект StringBuilder, в который записывается отчет.</param>
+        /// <param name="records">Отфильтрованный список записей, содержащих известные домены.</param>
+        /// <param name="section">Текущий порядковый номер раздела (автоматически инкрементируется).</param>
+        private static void AppendDnsSection(StringBuilder sb, List<NetworkRecord> records, ref int section)
+        {
+            var names = OrderDomains(records.Select(r => r.Domain).Distinct()).ToList();
+            sb.AppendLine($"{section++}. Разрешенные DNS-имена:");
+            sb.AppendLine(names.Count > 0 ? string.Join(", ", names) : "Нет данных");
+            sb.AppendLine();
+        }
+
+        /// <summary>
+        /// Формирует и добавляет раздел отчета со списком разрешенных DNS-имен, включая детализацию по портам и протоколам, 
+        /// а также общую сводку используемых портов.
+        /// </summary>
+        /// <param name="sb">Объект StringBuilder, в который записывается отчет.</param>
+        /// <param name="records">Отфильтрованный список записей, содержащих известные домены.</param>
+        /// <param name="section">Текущий порядковый номер раздела.</param>
+        private static void AppendDnsWithPortsSection(StringBuilder sb, List<NetworkRecord> records, ref int section)
+        {
+            var namesWithPorts = OrderDomains(records.Select(r => r.Domain).Distinct())
+                .Select(d => $"{d}:({GetPortsString(records.Where(r => r.Domain == d))})")
+                .ToList();
+
+            sb.AppendLine($"{section++}. Разрешенные DNS-имена с указанием портов:");
+            sb.AppendLine(namesWithPorts.Count > 0 ? string.Join(", ", namesWithPorts) : "Нет данных");
+            if (namesWithPorts.Count > 0)
+                sb.AppendLine($"Используемые порты: {GetPortsString(records)}");
+            sb.AppendLine();
+        }
+
+        /// <summary>
+        /// Формирует и добавляет раздел отчета со списком уникальных публичных IP-адресов, для которых не удалось определить DNS-имя.
+        /// </summary>
+        /// <param name="sb">Объект StringBuilder, в который записывается отчет.</param>
+        /// <param name="records">Отфильтрованный список записей с прямыми обращениями к публичным IP.</param>
+        /// <param name="section">Текущий порядковый номер раздела.</param>
+        private static void AppendPublicIpSection(StringBuilder sb, List<NetworkRecord> records, ref int section)
+        {
+            var ips = OrderIps(records.Select(r => r.DestIp).Distinct()).ToList();
+            sb.AppendLine($"{section++}. Публичные IP-адреса (без DNS):");
+            sb.AppendLine(ips.Count > 0 ? string.Join(", ", ips) : "Нет данных");
+            sb.AppendLine();
+        }
+
+        /// <summary>
+        /// Формирует и добавляет раздел отчета со списком публичных IP-адресов с детализацией по используемым портам и протоколам.
+        /// </summary>
+        /// <param name="sb">Объект StringBuilder, в который записывается отчет.</param>
+        /// <param name="records">Отфильтрованный список записей с прямыми обращениями к публичным IP.</param>
+        /// <param name="section">Текущий порядковый номер раздела.</param>
+        private static void AppendPublicIpWithPortsSection(StringBuilder sb, List<NetworkRecord> records, ref int section)
+        {
+            var ipsWithPorts = OrderIps(records.Select(r => r.DestIp).Distinct())
+                .Select(ip => $"{ip}:({GetPortsString(records.Where(r => r.DestIp == ip))})")
+                .ToList();
+
+            sb.AppendLine($"{section++}. Публичные IP-адреса (без DNS с указанием портов):");
+            sb.AppendLine(ipsWithPorts.Count > 0 ? string.Join(", ", ipsWithPorts) : "Нет данных");
+            if (ipsWithPorts.Count > 0)
+                sb.AppendLine($"Используемые порты: {GetPortsString(records)}");
+            sb.AppendLine();
+        }
+
+        /// <summary>
+        /// Формирует и добавляет раздел отчета с доменами, которые были перенаправлены на локальный интерфейс (Loopback).
+        /// </summary>
+        /// <param name="sb">Объект StringBuilder, в который записывается отчет.</param>
+        /// <param name="records">Отфильтрованный список записей с адресами loopback.</param>
+        /// <param name="section">Текущий порядковый номер раздела.</param>
+        private static void AppendLoopbackSection(StringBuilder sb, List<NetworkRecord> records, ref int section)
+        {
+            var domains = OrderDomains(records.Select(r => r.Domain).Distinct()).ToList();
+            sb.AppendLine($"{section++}. Домены, направленные на локальный интерфейс (Loopback):");
+            sb.AppendLine(domains.Count > 0 ? string.Join(", ", domains) : "Нет данных");
+            sb.AppendLine();
+        }
+
+        /// <summary>
+        /// Формирует и добавляет раздел отчета с loopback-доменами, включая информацию об используемых портах и протоколах.
+        /// </summary>
+        /// <param name="sb">Объект StringBuilder, в который записывается отчет.</param>
+        /// <param name="records">Отфильтрованный список записей с адресами loopback.</param>
+        /// <param name="section">Текущий порядковый номер раздела.</param>
+        private static void AppendLoopbackWithPortsSection(StringBuilder sb, List<NetworkRecord> records, ref int section)
+        {
+            var domainsWithPorts = OrderDomains(records.Select(r => r.Domain).Distinct())
+                .Select(d => $"{d}:({GetPortsString(records.Where(r => r.Domain == d))})")
+                .ToList();
+
+            sb.AppendLine($"{section++}. Домены, направленные на локальный интерфейс (Loopback с указанием портов):");
+            sb.AppendLine(domainsWithPorts.Count > 0 ? string.Join(", ", domainsWithPorts) : "Нет данных");
+            if (domainsWithPorts.Count > 0)
+                sb.AppendLine($"Используемые порты: {GetPortsString(records)}");
+            sb.AppendLine();
+        }
+
+        /// <summary>
+        /// Формирует и добавляет раздел отчета, выявляющий домены с аномально высоким общим числом обращений за сессию.
+        /// </summary>
+        /// <param name="sb">Объект StringBuilder, в который записывается отчет.</param>
+        /// <param name="records">Отфильтрованный список записей, содержащих известные домены.</param>
+        /// <param name="section">Текущий порядковый номер раздела.</param>
+        private static void AppendFrequentDnsSection(StringBuilder sb, List<NetworkRecord> records, ref int section)
+        {
+            var anomalies = records.GroupBy(r => r.Domain)
+                .Select(g => new { Domain = g.Key, Count = g.Count() })
+                .Where(x => x.Count >= AnomalyThreshold)
+                .OrderByDescending(x => x.Count).ToList();
+
+            sb.AppendLine($"{section++}. Частые обращения к DNS (>= {AnomalyThreshold} раз):");
+            if (anomalies.Count > 0)
+                foreach (var item in anomalies) sb.AppendLine($"- {item.Domain}: {item.Count} обращений");
+            else sb.AppendLine("Аномалий не выявлено.");
+            sb.AppendLine();
+        }
+
+        /// <summary>
+        /// Формирует и добавляет раздел отчета, выявляющий публичные IP-адреса с аномально высоким общим числом обращений.
+        /// </summary>
+        /// <param name="sb">Объект StringBuilder, в который записывается отчет.</param>
+        /// <param name="records">Отфильтрованный список записей с прямыми обращениями к публичным IP.</param>
+        /// <param name="section">Текущий порядковый номер раздела.</param>
+        private static void AppendFrequentIpsSection(StringBuilder sb, List<NetworkRecord> records, ref int section)
+        {
+            var anomalies = records.GroupBy(r => r.DestIp)
+                .Select(g => new { Ip = g.Key, Count = g.Count() })
+                .Where(x => x.Count >= AnomalyThreshold)
+                .OrderByDescending(x => x.Count).ToList();
+
+            sb.AppendLine($"{section++}. Частые обращения к прямым публичным IP (>= {AnomalyThreshold} раз):");
+            if (anomalies.Count > 0)
+                foreach (var item in anomalies) sb.AppendLine($"- {item.Ip}: {item.Count} обращений");
+            else sb.AppendLine("Аномалий не выявлено.");
+            sb.AppendLine();
+        }
+
+        /// <summary>
+        /// Формирует и добавляет раздел отчета, выявляющий кратковременные аномальные всплески активности (высокое число запросов в секунду) к DNS-именам.
+        /// </summary>
+        /// <param name="sb">Объект StringBuilder, в который записывается отчет.</param>
+        /// <param name="records">Отфильтрованный список записей, содержащих известные домены.</param>
+        /// <param name="section">Текущий порядковый номер раздела.</param>
+        private static void AppendDnsBurstsSection(StringBuilder sb, List<NetworkRecord> records, ref int section)
+        {
+            var bursts = records.GroupBy(r => new { r.Domain, Time = new DateTime(r.TimeStamp.Year, r.TimeStamp.Month, r.TimeStamp.Day, r.TimeStamp.Hour, r.TimeStamp.Minute, r.TimeStamp.Second) })
+                .Select(g => new { g.Key.Domain, g.Key.Time, Count = g.Count() })
+                .Where(x => x.Count >= BurstThresholdPerSecond)
+                .OrderByDescending(x => x.Count).ToList();
+
+            sb.AppendLine($"{section++}. Аномальные всплески к DNS (>= {BurstThresholdPerSecond} запросов в секунду):");
+            if (bursts.Count > 0)
+                foreach (var item in bursts.Take(20)) sb.AppendLine($"- {item.Domain}: {item.Count} обращений за 1 сек ({item.Time:HH:mm:ss})");
+            else sb.AppendLine("Всплесков не выявлено.");
+            sb.AppendLine();
+        }
+
+        /// <summary>
+        /// Формирует и добавляет раздел отчета, выявляющий кратковременные аномальные всплески активности (высокое число запросов в секунду) к прямым публичным IP.
+        /// </summary>
+        /// <param name="sb">Объект StringBuilder, в который записывается отчет.</param>
+        /// <param name="records">Отфильтрованный список записей с прямыми обращениями к публичным IP.</param>
+        /// <param name="section">Текущий порядковый номер раздела.</param>
+        private static void AppendIpBurstsSection(StringBuilder sb, List<NetworkRecord> records, ref int section)
+        {
+            var bursts = records.GroupBy(r => new { r.DestIp, Time = new DateTime(r.TimeStamp.Year, r.TimeStamp.Month, r.TimeStamp.Day, r.TimeStamp.Hour, r.TimeStamp.Minute, r.TimeStamp.Second) })
+                .Select(g => new { g.Key.DestIp, g.Key.Time, Count = g.Count() })
+                .Where(x => x.Count >= BurstThresholdPerSecond)
+                .OrderByDescending(x => x.Count).ToList();
+
+            sb.AppendLine($"{section++}. Аномальные всплески к прямым публичным IP (>= {BurstThresholdPerSecond} запросов в секунду):");
+            if (bursts.Count > 0)
+                foreach (var item in bursts.Take(20)) sb.AppendLine($"- {item.DestIp}: {item.Count} обращений за 1 сек ({item.Time:HH:mm:ss})");
+            else sb.AppendLine("Всплесков не выявлено.");
+        }
+
+        /// <summary>
+        /// Проверяет, является ли указанный IP-адрес адресом локального интерфейса (Loopback).
+        /// </summary>
+        /// <param name="ipString">Строковое представление IP-адреса для проверки (например, "127.0.0.1" или "::1").</param>
+        /// <returns>Принадлежит указанный IP-адрес адрес loopback-интерфейсу.</returns>
         private static bool IsLoopbackIp(string ipString)
         {
             return ipString == "127.0.0.1" || ipString == "::1";
         }
 
+        /// <summary>
+        /// Проверяет, является ли указанный IP-адрес публичным (глобально маршрутизируемым в интернете).
+        /// </summary>
+        /// <param name="ipString">Строковое представление IP-адреса для проверки.</param>
+        /// <returns><c>IP-адрес является публичным.</returns>
+        /// <remarks>
+        /// Исключает частные подсети (RFC 1918), loopback, link-local (APIPA), CGNAT и другие зарезервированные диапазоны.
+        /// </remarks>
         private static bool IsPublicIp(string ipString)
         {
             if (!IPAddress.TryParse(ipString, out var ip))

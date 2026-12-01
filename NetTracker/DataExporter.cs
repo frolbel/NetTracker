@@ -58,22 +58,22 @@ namespace NetTracker
         private static void ExportRaw(IReadOnlyList<NetworkRecord> records, string filePath)
         {
             using var writer = new StreamWriter(filePath, false, Encoding.UTF8);
-            writer.WriteLine($"{"Время",-14} | {"IP-адрес",-15} | {"Порт",-5} | {"DNS-имя (Домен)"}");
-            writer.WriteLine(new string('-', 90));
+            writer.WriteLine(OutputFormatter.GetHeader());
+            writer.WriteLine(OutputFormatter.GetSeparator());
 
             foreach (var r in records)
             {
-                writer.WriteLine($"[{r.TimeStamp:HH:mm:ss.fff}] | {r.DestIp,-15} | {r.DestPort,-5} | {r.Domain}");
+                writer.WriteLine(OutputFormatter.FormatRecord(r));
             }
         }
 
         private static void ExportCsv(IReadOnlyList<NetworkRecord> records, string filePath)
         {
             using var writer = new StreamWriter(filePath, false, Encoding.UTF8);
-            writer.WriteLine("TimeStamp;DestIp;DestPort;Domain");
+            writer.WriteLine("TimeStamp;DestIp;DestPort;Protocol;Domain");
             foreach (var r in records)
             {
-                writer.WriteLine($"{r.TimeStamp:O};{r.DestIp};{r.DestPort};{r.Domain}");
+                writer.WriteLine($"{r.TimeStamp:O};{r.DestIp};{r.DestPort};{r.Protocol};{r.Domain}");
             }
         }
 

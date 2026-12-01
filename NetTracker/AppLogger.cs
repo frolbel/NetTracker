@@ -9,9 +9,9 @@
         /// Текущий уровень детализации вывода.
         /// </summary>
         /// <remarks>
-        /// По умолчанию <see cref="LogLevel.Debug"/> (включает всё до уровня Debug включительно).
+        /// По умолчанию <see cref="LogLevel.Info"/> (включает всё до уровня Info включительно).
         /// </remarks>
-        public static LogLevel CurrentLevel { get; set; } = LogLevel.Debug;
+        public static LogLevel CurrentLevel { get; set; } = LogLevel.Info;
 
         /// <summary>
         /// Выводит сообщение об ошибке красным цветом (выводится в стандартный поток ошибок stderr).
