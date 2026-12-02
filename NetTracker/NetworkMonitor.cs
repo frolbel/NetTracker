@@ -2,7 +2,6 @@
 using Microsoft.Diagnostics.Tracing.Session;
 using System.Collections.Concurrent;
 using System.Net;
-using System.Text.RegularExpressions;
 
 namespace NetTracker
 {
@@ -257,8 +256,29 @@ namespace NetTracker
 
             if (!_ipToDomainMap.TryGetValue(destIp, out string? domain))
             {
-                domain = UnknownDomainText;
-                AppLogger.Debug($"[Кэш] Домен не найден для IP: {destIp}");
+                // Пытаемся распарсить IP, чтобы определить его принадлежность (Loopback/LAN/Internet)
+                if (IPAddress.TryParse(destIp, out var ip))
+                {
+                    if (IPAddress.IsLoopback(ip))
+                    {
+                        domain = "localhost";
+                    }
+                    else if (!IpUtility.IsPublicIp(destIp))
+                    {
+                        domain = LocalNetworkResolver.GetAdapterName(destIp);
+                    }
+                    else
+                    {
+                        domain = UnknownDomainText;
+                        // Логируем отсутствие домена только для внешних адресов, чтобы не спамить лог
+                        AppLogger.Debug($"[Кэш] Домен не найден для IP: {destIp}");
+                    }
+                }
+                else
+                {
+                    domain = UnknownDomainText;
+                    AppLogger.Debug($"[Кэш] Невалидный IP-адрес: {destIp}");
+                }
             }
 
             AppLogger.Capture(OutputFormatter.FormatRecord(timeStamp, destIp, destPort, protocol, domain));

@@ -1,5 +1,4 @@
-﻿using System.Net;
-using System.Text;
+﻿using System.Text;
 
 namespace NetTracker
 {
@@ -25,8 +24,8 @@ namespace NetTracker
 
             // Предварительная фильтрация базовых групп для оптимизации
             var dnsRecords = records.Where(r => r.Domain != NetworkMonitor.UnknownDomainText).ToList();
-            var publicIpRecords = records.Where(r => r.Domain == NetworkMonitor.UnknownDomainText && IsPublicIp(r.DestIp)).ToList();
-            var loopbackRecords = records.Where(r => r.Domain != NetworkMonitor.UnknownDomainText && IsLoopbackIp(r.DestIp)).ToList();
+            var publicIpRecords = records.Where(r => r.Domain == NetworkMonitor.UnknownDomainText && IpUtility.IsPublicIp(r.DestIp)).ToList();
+            var loopbackRecords = records.Where(r => r.Domain != NetworkMonitor.UnknownDomainText && IpUtility.IsLoopbackIp(r.DestIp)).ToList();
 
             var section = 1;
 
@@ -278,61 +277,6 @@ namespace NetTracker
             if (bursts.Count > 0)
                 foreach (var item in bursts.Take(20)) sb.AppendLine($"- {item.DestIp}: {item.Count} обращений за 1 сек ({item.Time:HH:mm:ss})");
             else sb.AppendLine("Всплесков не выявлено.");
-        }
-
-        /// <summary>
-        /// Проверяет, является ли указанный IP-адрес адресом локального интерфейса (Loopback).
-        /// </summary>
-        /// <param name="ipString">Строковое представление IP-адреса для проверки (например, "127.0.0.1" или "::1").</param>
-        /// <returns>Принадлежит указанный IP-адрес адрес loopback-интерфейсу.</returns>
-        private static bool IsLoopbackIp(string ipString)
-        {
-            return ipString == "127.0.0.1" || ipString == "::1";
-        }
-
-        /// <summary>
-        /// Проверяет, является ли указанный IP-адрес публичным (глобально маршрутизируемым в интернете).
-        /// </summary>
-        /// <param name="ipString">Строковое представление IP-адреса для проверки.</param>
-        /// <returns><c>IP-адрес является публичным.</returns>
-        /// <remarks>
-        /// Исключает частные подсети (RFC 1918), loopback, link-local (APIPA), CGNAT и другие зарезервированные диапазоны.
-        /// </remarks>
-        private static bool IsPublicIp(string ipString)
-        {
-            if (!IPAddress.TryParse(ipString, out var ip))
-            {
-                return false;
-            }
-
-            byte[] bytes = ip.GetAddressBytes();
-            if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
-            {
-                // Loopback
-                if (bytes[0] == 127) return false; // 127.0.0.0/8
-
-                // IPv4 приватные диапазоны:
-                if (bytes[0] == 10) return false; // 10.0.0.0/8
-                if (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) return false; // 172.16.0.0/12
-                if (bytes[0] == 192 && bytes[1] == 168) return false; // 192.168.0.0/16
-                
-                // Link-local адреса (RFC 3927, APIPA) — используются, когда DHCP не ответил.
-                if (bytes[0] == 169 && bytes[1] == 254) return false; // 169.254.0.0/16
-
-                // Cпециальный блок CGNAT из RFC 6598 — «Shared Address Space» (CGNAT, RFC 6598)
-                // Используется провайдерами для NAT между абонентами и внешней сетью (carrier-grade NAT),
-                // когда публичных IPv4 не хватает.
-                if (bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127) return false; // 100.64.0.0/10
-            }
-            else if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
-            {
-                // Упрощенная проверка IPv6: отсекаем Loopback (::1), Link-local (fe80::/10), Unique Local (fc00::/7)
-                if (IPAddress.IsLoopback(ip)) return false;
-                if (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80) return false;
-                if ((bytes[0] & 0xfe) == 0xfc) return false;
-            }
-
-            return true;
         }
     }
 }
