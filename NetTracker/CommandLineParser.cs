@@ -68,7 +68,7 @@ namespace NetTracker
                 else
                 {
                     // Сообщаем пользователю об опечатке, чтобы он не гадал, почему флаг не сработал
-                    AppLogger.Warning($"Следующий неизвестный аргумент командной строки проигнорирован: {arg}");
+                    AppLogger.Warning($"Неизвестный аргумент: \"{arg}\". Он будет проигнорирован.");
                 }
             }
 
@@ -83,7 +83,11 @@ namespace NetTracker
 
                 foreach (var part in parts)
                 {
-                    string cleanName = Path.GetFileNameWithoutExtension(part);
+                    // Разворачиваем путь, если это ярлык .lnk
+                    var actualPath = ConsoleHelper.ResolveShortcut(part);
+
+                    // Извлекаем имя файла без расширения (например, из 'chrome.exe' получим 'chrome')
+                    string cleanName = Path.GetFileNameWithoutExtension(actualPath);
                     
                     if (!string.IsNullOrWhiteSpace(cleanName))
                     {

@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 
 namespace NetTracker
 {
@@ -214,6 +215,41 @@ namespace NetTracker
             {
                 // Возвращаем обычный Z-порядок, не изменяя позицию и размер
                 SetWindowPos(hWnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+            }
+        }
+
+        /// <summary>
+        /// Разрешает путь ярлыка Windows (.lnk) в путь к целевому объекту.
+        /// </summary>
+        /// <param name="path">Путь к файлу (возможно, ярлыку).</param>
+        /// <returns>Путь к целевому файлу, если это ярлык; иначе — исходный путь.</returns>
+        /// <remarks>
+        /// Используется для поддержки "интерактивного запуска" путем перетаскивания ярлыка 
+        /// приложения с рабочего стола на исполняемый файл NetTracker.
+        /// </remarks>
+        public static string ResolveShortcut(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+            {
+                return path;
+            }
+
+            try
+            {
+                // Используем COM-объект WScript.Shell через динамическое связывание
+                Type? shellType = Type.GetTypeFromProgID("WScript.Shell");
+                if (shellType == null) return path;
+
+                dynamic shell = Activator.CreateInstance(shellType)!;
+                var shortcut = shell.CreateShortcut(path);
+                string targetPath = shortcut.TargetPath;
+
+                return string.IsNullOrWhiteSpace(targetPath) ? path : targetPath;
+            }
+            catch
+            {
+                // В случае ошибки (например, поврежденный ярлык) возвращаем исходный путь
+                return path;
             }
         }
     }
