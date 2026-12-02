@@ -263,7 +263,12 @@ namespace NetTracker
             foreach (var p in input.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries))
             {
                 string cleanName = Path.GetFileNameWithoutExtension(p);
-                if (!string.IsNullOrWhiteSpace(cleanName))
+                
+                if (parsedProcesses.Contains(cleanName))
+                {
+                    continue;
+                }
+                else if (!string.IsNullOrWhiteSpace(cleanName))
                 {
                     parsedProcesses.Add(cleanName);
                 }
