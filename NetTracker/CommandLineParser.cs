@@ -61,9 +61,14 @@ namespace NetTracker
                 {
                     ParseLogLevel(arg);
                 }
-                else
+                else if (!arg.StartsWith('-'))
                 {
                     rawProcessArgs.Add(arg);
+                }
+                else
+                {
+                    // Сообщаем пользователю об опечатке, чтобы он не гадал, почему флаг не сработал
+                    AppLogger.Warning($"Следующий неизвестный аргумент командной строки проигнорирован: {arg}");
                 }
             }
 
@@ -73,10 +78,17 @@ namespace NetTracker
             // 3. Формирование списка процессов
             foreach (var pArg in rawProcessArgs)
             {
-                string cleanName = Path.GetFileNameWithoutExtension(pArg);
-                if (!string.IsNullOrWhiteSpace(cleanName))
+                // Разбиваем аргумент по запятой(на случай передачи "proc1,proc2")
+                var parts = pArg.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+                foreach (var part in parts)
                 {
-                    options.TargetProcesses.Add(cleanName);
+                    string cleanName = Path.GetFileNameWithoutExtension(part);
+                    
+                    if (!string.IsNullOrWhiteSpace(cleanName))
+                    {
+                        options.TargetProcesses.Add(cleanName);
+                    }
                 }
             }
 

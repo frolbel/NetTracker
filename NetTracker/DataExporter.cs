@@ -55,28 +55,62 @@ namespace NetTracker
             }
         }
 
+        /// <summary>
+        /// Форматирует и выводит коллекцию сетевых записей в виде текстовой таблицы, используя предоставленный делегат записи.
+        /// </summary>
+        /// <param name="records">Коллекция подготовленных сетевых записей для вывода.</param>
+        /// <param name="writer">Делегат, определяющий куда будет записана каждая строка (например, в файл или в логгер консоли).</param>
+        /// <remarks>
+        /// Метод централизует логику отрисовки заголовков, разделителей и строк данных. 
+        /// Позволяет переиспользовать один и тот же формат вывода как для консоли (через <c>AppLogger</c>), 
+        /// так и для экспорта в текстовые форматы (например, RAW-файлы).
+        /// </remarks>
+        public static void Output(IReadOnlyList<NetworkRecord> records, Action<string> writer)
+        {
+            writer(OutputFormatter.GetHeader());
+            writer(OutputFormatter.GetSeparator());
+            foreach (var r in records)
+            {
+                writer(OutputFormatter.FormatRecord(r));
+            }
+            writer(OutputFormatter.GetSeparator());
+        }
+
+        /// <summary>
+        /// Экспортирует коллекцию сетевых записей в файл формата Raw.
+        /// </summary>
+        /// <param name="records">Коллекция перехваченных сетевых событий для экспорта.</param>
+        /// <param name="filePath">Полный или относительный путь к целевому файлу Raw.</param>
         private static void ExportRaw(IReadOnlyList<NetworkRecord> records, string filePath)
         {
             using var writer = new StreamWriter(filePath, false, Encoding.UTF8);
-            writer.WriteLine($"{"Время",-14} | {"IP-адрес",-15} | {"Порт",-5} | {"DNS-имя (Домен)"}");
-            writer.WriteLine(new string('-', 90));
-
-            foreach (var r in records)
-            {
-                writer.WriteLine($"[{r.TimeStamp:HH:mm:ss.fff}] | {r.DestIp,-15} | {r.DestPort,-5} | {r.Domain}");
-            }
+            Output(records, writer.WriteLine);
         }
 
+        /// <summary>
+        /// Экспортирует коллекцию сетевых записей в файл формата Csv.
+        /// </summary>
+        /// <param name="records">Коллекция перехваченных сетевых событий для экспорта.</param>
+        /// <param name="filePath">Полный или относительный путь к целевому файлу Csv.</param>
         private static void ExportCsv(IReadOnlyList<NetworkRecord> records, string filePath)
         {
             using var writer = new StreamWriter(filePath, false, Encoding.UTF8);
-            writer.WriteLine("TimeStamp;DestIp;DestPort;Domain");
+            writer.WriteLine("TimeStamp;DestIp;DestPort;Protocol;Domain");
             foreach (var r in records)
             {
-                writer.WriteLine($"{r.TimeStamp:O};{r.DestIp};{r.DestPort};{r.Domain}");
+                writer.WriteLine($"{r.TimeStamp:O};{r.DestIp};{r.DestPort};{r.Protocol};{r.Domain}");
             }
         }
 
+        /// <summary>
+        /// Экспортирует коллекцию сетевых записей в файл формата JSON.
+        /// </summary>
+        /// <param name="records">Коллекция перехваченных сетевых событий для экспорта.</param>
+        /// <param name="filePath">Полный или относительный путь к целевому файлу JSON.</param>
+        /// <remarks>
+        /// При сериализации используется <see cref="System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping"/> 
+        /// для предотвращения избыточного экранирования кириллицы и специальных символов.
+        /// </remarks>
         private static void ExportJson(IReadOnlyList<NetworkRecord> records, string filePath)
         {
             var options = new JsonSerializerOptions 
@@ -89,6 +123,13 @@ namespace NetTracker
             File.WriteAllText(filePath, jsonString, Encoding.UTF8);
         }
 
+        /// <summary>
+        /// Экспортирует коллекцию сетевых записей в файл формата Host или Dummy.
+        /// Формат экспорта зависит от <paramref name="useDummyIp"/>.
+        /// </summary>
+        /// <param name="records">Коллекция перехваченных сетевых событий для экспорта.</param>
+        /// <param name="filePath">Полный или относительный путь к целевому файлу.</param>
+        /// <param name="useDummyIp">Экспортирует коллекцию сетевых записей в формате Dummy.</param>
         private static void ExportHost(IReadOnlyList<NetworkRecord> records, string filePath, bool useDummyIp)
         {
             // Исключаем неизвестные домены и убираем дубликаты пар (IP + Домен)

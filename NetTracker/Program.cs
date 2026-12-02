@@ -1,6 +1,7 @@
 ﻿using Microsoft.Diagnostics.Tracing.Session;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using System.Threading;
 
 namespace NetTracker
 {
@@ -33,17 +34,10 @@ namespace NetTracker
                 {
                     AppLogger.Info($"[Импорт] Загрузка данных из {options.InPath}...");
                     var records = DataImporter.Import(options.InPath);
-                    AppLogger.Info($"[Импорт] Загружено записей: {records.Count}");
+                    AppLogger.Info($"[Импорт] Загружено записей: {records.Count}\n");
 
                     // Выводим данные на экран (формат совпадает с реал-тайм мониторингом)
-                    AppLogger.Capture(string.Empty);
-                    AppLogger.Capture(OutputFormatter.GetHeader());
-                    AppLogger.Capture(OutputFormatter.GetSeparator());
-                    foreach ( var record in records )
-                    {
-                        AppLogger.Capture(OutputFormatter.FormatRecord(record));
-                    }
-                    AppLogger.Capture(OutputFormatter.GetSeparator());
+                    DataExporter.Output(records, str => AppLogger.Capture(str));
 
                     if (!string.IsNullOrWhiteSpace(options.OutPath))
                     {
@@ -95,31 +89,46 @@ namespace NetTracker
             // 5. Определение необходимости захват пакетов в память
 
             // Предположение того, что не надо включать захват пакетов в память
-            List<NetworkRecord>? capturedRecords = null;
+            List<NetworkRecord> capturedRecords = new();
 
             // Если запрошен экспорт ИЛИ статистика, нужно включить захват пакетов в память
+            /*
             if (!string.IsNullOrWhiteSpace(options.OutPath) || options.PrintStatsToConsole || !string.IsNullOrWhiteSpace(options.StatsPath))
             {
                 capturedRecords = new();
             }
+            */
 
             // 6. Запуск основного цикла мониторинга
-            RunMonitoring(options.TargetProcesses, capturedRecords);
+            RunMonitoring(options.TargetProcesses, capturedRecords, out IReadOnlyDictionary<string, string> dnsCache);
 
             AppLogger.Info("\n[Мониторинг] Сбор данных завершен.");
+
+            // Если есть кэша DNS, то применяем отложенный резолвинг ко всем записям
+            var resolvedRecords = capturedRecords.Select(r => {
+                return dnsCache.TryGetValue(r.DestIp, out string? cachedDomain)
+                ? r with { Domain = cachedDomain }
+                : r;
+            }).ToList();
+
+            if (resolvedRecords.Count > 0)
+            {
+                AppLogger.ResolvedCapture("\n=== ДАННЫЕ ПОСЛЕ ВЫПОЛНЕНИЯ ОТЛОЖЕННОГО РЕЗОЛВИНГА ===\n");
+                DataExporter.Output(resolvedRecords, str => AppLogger.ResolvedCapture(str));
+            }
 
             // 7. Экспорт и статистика
 
             // Экспорт захваченных пакетов
             if (!string.IsNullOrWhiteSpace(options.OutPath)) 
             { 
-                DataExporter.Export(capturedRecords, options.OutPath, options.OutType); 
+                DataExporter.Export(resolvedRecords, options.OutPath, options.OutType); 
             }
 
             // Обработка статистики
             if (options.PrintStatsToConsole || !string.IsNullOrEmpty(options.StatsPath))
             {
-                OutputStatistics(capturedRecords, options.PrintStatsToConsole, options.StatsPath);
+                OutputStatistics(resolvedRecords, options.PrintStatsToConsole, options.StatsPath);
             }
 
             ConsoleHelper.WaitForKeysBeforeExit();
@@ -251,10 +260,15 @@ namespace NetTracker
                 return parsedProcesses; // Возвращаем пустой
             }
 
-            foreach (var p in input.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            foreach (var p in input.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries))
             {
                 string cleanName = Path.GetFileNameWithoutExtension(p);
-                if (!string.IsNullOrWhiteSpace(cleanName))
+                
+                if (parsedProcesses.Contains(cleanName))
+                {
+                    continue;
+                }
+                else if (!string.IsNullOrWhiteSpace(cleanName))
                 {
                     parsedProcesses.Add(cleanName);
                 }
@@ -271,7 +285,7 @@ namespace NetTracker
         /// Коллекция для накопления записей перехваченной сетевой активности.
         /// Если <see langword="null"/>, накопление записей не выполняется.
         /// </param>
-        private static void RunMonitoring(HashSet<string> targetProcesses, IList<NetworkRecord>? capturedRecords)
+        private static void RunMonitoring(HashSet<string> targetProcesses, IList<NetworkRecord>? capturedRecords, out IReadOnlyDictionary<string, string> dnsCache)
         {
             AppLogger.Info($"\n[Мониторинг] Ожидание сетевой активности от: {string.Join(", ", targetProcesses)}...");
             AppLogger.Info("[Мониторинг] Нажмите Ctrl+C для завершения...\n");
@@ -288,6 +302,8 @@ namespace NetTracker
                 };
 
                 monitor.Start();
+
+                dnsCache = monitor.DnsCache;
             }
         }
     }

@@ -125,7 +125,7 @@ namespace NetTracker
             // значит окно закроется сразу после завершения программы.
             if (!IsLaunchedFromShell())
             {
-                Console.WriteLine("Нажмите любую клавишу, чтобы выйти...");
+                Console.WriteLine("\nНажмите любую клавишу, чтобы выйти...");
                 Console.ReadKey(true);
             }
         }
