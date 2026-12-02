@@ -71,6 +71,10 @@ namespace NetTracker
         /// </remarks>
         private TraceEventSession? _session;
 
+        /// <summary>
+        /// Возвращает текущий кэш разрешенных DNS-имен (IP -> Домен).
+        /// </summary>
+        public IReadOnlyDictionary<string, string> DnsCache => _ipToDomainMap;
 
         /// <summary>
         /// Инициализирует новый экземпляр класса <see cref="NetworkMonitor"/>.

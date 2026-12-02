@@ -60,6 +60,20 @@
         }
 
         /// <summary>
+        /// Выводит уточненные данные захвата (с учетом отложенного резолвинга ко всем записям) стандартным цветом консоли.
+        /// </summary>
+        /// <param name="message">Строка с данными сетевого события.</param>
+        /// <param name="force">Выводить сообщение принудительно, независимо от текущего уровня детализации.</param>
+        /// <remarks>
+        /// Отображается при уровне <see cref="LogLevel.Capture"/> и выше.
+        /// </remarks>
+        public static void ResolvedCapture(string message, bool force = false)
+        {
+            if (!force && CurrentLevel < LogLevel.ResolvedCapture) return;
+            Console.WriteLine(message); // Основные данные белым/стандартным цветом
+        }
+
+        /// <summary>
         /// Выводит статистику по перехваченные данные стандартным цветом консоли.
         /// </summary>
         /// <param name="message">Строка с данными статистики.</param>
