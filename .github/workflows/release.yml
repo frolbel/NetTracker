@@ -15,6 +15,9 @@ jobs:
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+        fetch-tags: true
 
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
@@ -30,10 +33,39 @@ jobs:
       run: |
         dotnet publish ./NetTracker/NetTracker.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishTrimmed=false -o ./publish
 
+    - name: Extract Tag and Commit Messages
+      id: extract_messages
+      shell: bash
+      run: |
+        # 1. Принудительно скачиваем оригинальный тег с сервера, чтобы гарантировать, что он аннотированный
+        git fetch origin tag ${{ github.ref_name }} --force
+
+        # 2. Безопасно извлекаем заголовок (для аннотированного это будет комментарий тега, для легковесного - коммит)
+        TAG_TITLE=$(git tag -l --format='%(contents:subject)' ${{ github.ref_name }})
+
+        # 3. Получаем ТОЛЬКО тело коммита (строчная %b исключает заголовок коммита)
+        # sed -e '/^[[:space:]]*$/d' удаляет пустые строки в начале тела, если они есть
+        COMMIT_BODY=$(git log -1 --format='%b' ${{ github.ref_name }}^{commit} | sed '/^$/N;/^\n$/D')
+        
+        # 4. Сохраняем заголовок в output
+        echo "tag_title=$TAG_TITLE" >> $GITHUB_OUTPUT
+
+        # 5. Сохраняем многострочное тело коммита
+        EOF=$(dd if=/dev/urandom bs=15 count=1 status=none | base64)
+        echo "commit_body<<$EOF" >> $GITHUB_OUTPUT
+        echo "$COMMIT_BODY" >> $GITHUB_OUTPUT
+        echo "$EOF" >> $GITHUB_OUTPUT
+
     - name: Create Release
       id: create_release
       uses: softprops/action-gh-release@v2
       with:
+        name: ${{ github.ref_name }}
+        body: |
+            ## 🚀 ${{ steps.extract_messages.outputs.tag_title }}
+
+            ### 📝 Changelog
+            ${{ steps.extract_messages.outputs.commit_body }}
         files: ./publish/NetTracker.exe
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
