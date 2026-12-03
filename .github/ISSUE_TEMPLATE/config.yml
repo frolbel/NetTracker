@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 Задать вопрос или обсудить
+    url: https://github.com/frolbel/NetTracker/discussions
+    about: Пожалуйста, используйте GitHub Discussions для вопросов и общения.

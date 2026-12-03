@@ -1,0 +1,80 @@
+name: 🐛 Сообщение об ошибке (Bug Report)
+description: Создайте отчет об ошибке, чтобы помочь мне улучшить NetTracker
+title: "bug: <краткое описание проблемы>"
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо, что помогаете сделать NetTracker лучше! Пожалуйста, заполните форму ниже максимально подробно.
+  
+  - type: textarea
+    id: description
+    attributes:
+      label: Описание проблемы
+      description: Четко и ясно опишите, в чем заключается ошибка.
+      placeholder: Например, при запуске с флагом --out программа падает с ошибкой...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги для воспроизведения
+      description: Как именно мы можем воспроизвести эту ошибку?
+      placeholder: |
+        1. Запустить NetTracker с аргументами '...'
+        2. Нажать '...'
+        3. Увидеть ошибку
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ожидаемое поведение
+      description: Что должно было произойти по вашему мнению?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: version
+    attributes:
+      label: Версия NetTracker
+      description: На какой версии вы столкнулись с проблемой?
+      options:
+        - v1.4.0 (Latest)
+        - v1.3.1
+        - Более старая версия
+        - Сборка из исходников (main)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Операционная система
+      description: Укажите вашу версию Windows.
+      options:
+        - Windows 11
+        - Windows 10
+        - Windows Server
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: environment
+    attributes:
+      label: Окружение и права
+      description: Отметьте пункты, которые соответствуют вашему запуску.
+      options:
+        - label: Программа запущена от имени Администратора (UAC)
+        - label: Использовался флаг `--elevate` или `-e`
+        - label: Запуск производился двойным кликом (не из консоли)
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Логи или скриншоты
+      description: Прикрепите текст ошибки из консоли или скриншоты (можно просто перетащить их сюда).
+      render: shell

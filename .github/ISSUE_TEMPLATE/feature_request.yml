@@ -1,0 +1,40 @@
+name: ✨ Запрос функции (Feature Request)
+description: Предложите новую идею или улучшение для NetTracker
+title: "feat: <краткое описание идеи>"
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        У вас есть идея, как сделать NetTracker еще мощнее? Отлично! Поделитесь ей с нами.
+  
+  - type: textarea
+    id: problem
+    attributes:
+      label: Связана ли ваша идея с какой-то проблемой?
+      description: Четко опишите проблему, которую вы пытаетесь решить.
+      placeholder: Например, мне неудобно каждый раз вручную фильтровать логи по...
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Предлагаемое решение
+      description: Опишите, как именно должна работать новая функция.
+      placeholder: Я предлагаю добавить новый флаг командной строки --filter...
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Альтернативы, которые вы рассматривали
+      description: Есть ли другие способы решить эту задачу прямо сейчас?
+      placeholder: Сейчас я использую сторонний скрипт для парсинга CSV...
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Дополнительный контекст
+      description: Любые другие детали, макеты или примеры вывода в консоль.
