@@ -75,6 +75,19 @@ body:
   - type: textarea
     id: logs
     attributes:
-      label: Логи или скриншоты
-      description: Прикрепите текст ошибки из консоли или скриншоты (можно просто перетащить их сюда).
+      label: Логи ошибки
+      description: Скопируйте сюда текстовый вывод из консоли. Он будет автоматически отформатирован как код.
       render: shell
+      placeholder: "[10:20:30] [Error] ..."
+    validations:
+      required: false
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Скриншоты и дополнительные файлы
+      description: Перетащите сюда скриншоты или другие файлы, которые помогут визуализировать проблему.
+      placeholder: Вставьте скриншот (Ctrl+V) или перетащите файл...
+    validations:
+      required: false
+  

@@ -47,3 +47,10 @@ body:
     attributes:
       label: Дополнительные заметки
       description: Ссылки на документацию Microsoft, примеры кода или идеи по реализации.
+      placeholder: |
+        Например:
+        - Ссылка на документацию MSDN или StackOverflow.
+        - Набросок архитектурного решения.
+        - Примеры вывода командной строки.
+    validations:
+      required: false
