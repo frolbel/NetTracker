@@ -1,5 +1,11 @@
-blank_issues_enabled: false
+blank_issues_enabled: false # Отключает создание пустых Issue (оставляет только шаблоны)
+
 contact_links:
-  - name: 💬 Задать вопрос или обсудить
+  - name: "📜 Руководство по участию в разработке"
+    url: "https://github.com/frolbel/NetTracker/blob/main/CONTRIBUTING.md"
+    about: "Мои подходы к коду, архитектурные решения и правила оформления изменений."
+
+  - name: "💬 Задать вопрос или обсудить"
     url: https://github.com/frolbel/NetTracker/discussions
-    about: Пожалуйста, используйте GitHub Discussions для вопросов и общения.
+    about: "Место для вопросов, обмена опытом и простого общения по проекту."
+
