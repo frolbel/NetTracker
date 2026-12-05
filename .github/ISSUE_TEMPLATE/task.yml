@@ -1,27 +1,30 @@
-name: 🛠 Техническая задача (Task / Chore)
-description: Внутренние задачи, рефакторинг, CI/CD, обновление зависимостей или документация
-title: "chore: <краткое описание задачи>"
+name: "🛠 Техническая задача (Task / Chore)"
+description: "Создать карточку для задач по рефакторингу, сборке или документации"
+title: "chore: <short description in English>"
 labels: ["chore"]
 body:
   - type: markdown
     attributes:
       value: |
-        Этот шаблон предназначен для внутренних технических задач проекта, которые не являются багами или новыми функциями для пользователей.
+        ### 🛰️ NetTracker
+        Перед заполнением загляните в [руководство по участию](https://github.com/frolbel/NetTracker/blob/main/CONTRIBUTING.md). Это поможет нам говорить на одном языке.
+
+        > **💡 Небольшая просьба:** Заголовок (**Title**) пишите на **английском**, а саму форму заполняйте на **русском**. Так удобнее и мне, и автоматике GitHub ;)
   
   - type: textarea
     id: motivation
     attributes:
-      label: Мотивация / Контекст
-      description: Почему эту задачу необходимо выполнить? Какую техническую проблему она решает?
-      placeholder: Например, текущий класс Program.cs стал слишком большим, нарушается принцип SRP...
+      label: "🎯 Мотивация / Контекст"
+      description: "Почему эту задачу необходимо выполнить? Какую техническую проблему она решает?"
+      placeholder: "Например, текущий класс Program.cs стал слишком большим, нарушается принцип SRP..."
     validations:
       required: true
 
   - type: textarea
     id: todo
     attributes:
-      label: Список работ (To-Do)
-      description: Перечислите конкретные шаги для выполнения этой задачи (используйте чекбоксы).
+      label: "📋 Список работ (To-Do)"
+      description: "Перечислите конкретные шаги для выполнения этой задачи (используйте чекбоксы)."
       value: |
         - [ ] Шаг 1
         - [ ] Шаг 2
@@ -32,21 +35,21 @@ body:
   - type: dropdown
     id: category
     attributes:
-      label: Категория задачи
+      label: "🛠 Категория задачи"
       description: К какой области относится эта задача? (Соответствует Conventional Commits)
       options:
-        - ♻️ Refactor (Рефакторинг кода)
-        - ⚙️ CI/CD & Build (GitHub Actions, сборка)
-        - 📚 Docs (Документация)
-        - 🧹 Chore (Обслуживание, зависимости, прочее)
+        - "♻️ Refactor (Рефакторинг кода)"
+        - "⚙️ CI/CD & Build (GitHub Actions, сборка)"
+        - "📚 Docs (README, документация, комментарии)"
+        - "🧹 Chore (Обслуживание, зависимости, прочее)"
     validations:
       required: true
 
   - type: textarea
     id: notes
     attributes:
-      label: Дополнительные заметки
-      description: Ссылки на документацию Microsoft, примеры кода или идеи по реализации.
+      label: "📖 Дополнительные заметки"
+      description: "Ссылки на документацию Microsoft, примеры кода или идеи по реализации."
       placeholder: |
         Например:
         - Ссылка на документацию MSDN или StackOverflow.

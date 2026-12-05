@@ -1,27 +1,30 @@
-name: 🐛 Сообщение об ошибке (Bug Report)
-description: Создайте отчет об ошибке, чтобы помочь мне улучшить NetTracker
-title: "bug: <краткое описание проблемы>"
+name: "🐛 Сообщение об ошибке (Bug Report)"
+description: "Создать карточку для задачи по исправлению ошибки в работе NetTracker"
+title: "bug: <short description in English>"
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Спасибо, что помогаете сделать NetTracker лучше! Пожалуйста, заполните форму ниже максимально подробно.
+        ### 🛰️ NetTracker
+        Перед заполнением загляните в [руководство по участию](https://github.com/frolbel/NetTracker/blob/main/CONTRIBUTING.md). Это поможет нам говорить на одном языке.
+
+        > **💡 Небольшая просьба:** Заголовок (**Title**) пишите на **английском**, а саму форму заполняйте на **русском**. Так удобнее и мне, и автоматике GitHub ;)
   
   - type: textarea
     id: description
     attributes:
-      label: Описание проблемы
-      description: Четко и ясно опишите, в чем заключается ошибка.
-      placeholder: Например, при запуске с флагом --out программа падает с ошибкой...
+      label: "🐛 Описание ошибки"
+      description: "Кратко опишите, в чем заключается баг."
+      placeholder: "Например, при запуске с флагом --out программа падает с ошибкой..."
     validations:
       required: true
 
   - type: textarea
     id: steps
     attributes:
-      label: Шаги для воспроизведения
-      description: Как именно мы можем воспроизвести эту ошибку?
+      label: "📋 Шаги для воспроизведения"
+      description: "Как именно я могу воспроизвести эту ошибку?"
       placeholder: |
         1. Запустить NetTracker с аргументами '...'
         2. Нажать '...'
@@ -32,7 +35,7 @@ body:
   - type: textarea
     id: expected
     attributes:
-      label: Ожидаемое поведение
+      label: "🌟 Ожидаемое поведение"
       description: Что должно было произойти по вашему мнению?
     validations:
       required: true
@@ -40,7 +43,7 @@ body:
   - type: dropdown
     id: version
     attributes:
-      label: Версия NetTracker
+      label: "⚙️ Версия NetTracker"
       description: На какой версии вы столкнулись с проблемой?
       options:
         - v1.4.0 (Latest)
@@ -53,8 +56,8 @@ body:
   - type: dropdown
     id: os
     attributes:
-      label: Операционная система
-      description: Укажите вашу версию Windows.
+      label: "💻 Операционная система"
+      description: "Укажите вашу версию Windows."
       options:
         - Windows 11
         - Windows 10
@@ -65,18 +68,18 @@ body:
   - type: checkboxes
     id: environment
     attributes:
-      label: Окружение и права
-      description: Отметьте пункты, которые соответствуют вашему запуску.
+      label: "🛡️ Окружение и права (UAC)"
+      description: "Отметьте пункты, которые соответствуют вашему запуску."
       options:
-        - label: Программа запущена от имени Администратора (UAC)
-        - label: Использовался флаг `--elevate` или `-e`
-        - label: Запуск производился двойным кликом (не из консоли)
+        - label: "Программа запущена от имени Администратора (UAC)"
+        - label: "Использовался флаг `--elevate` или `-e`"
+        - label: "Запуск производился двойным кликом (не из консоли)"
 
   - type: textarea
     id: logs
     attributes:
-      label: Логи ошибки
-      description: Скопируйте сюда текстовый вывод из консоли. Он будет автоматически отформатирован как код.
+      label: "🛠 Логи (Console Output)"
+      description: "Скопируйте текст из консоли. Он будет автоматически отформатирован как код."
       render: shell
       placeholder: "[10:20:30] [Error] ..."
     validations:
@@ -85,9 +88,9 @@ body:
   - type: textarea
     id: screenshots
     attributes:
-      label: Скриншоты и дополнительные файлы
-      description: Перетащите сюда скриншоты или другие файлы, которые помогут визуализировать проблему.
-      placeholder: Вставьте скриншот (Ctrl+V) или перетащите файл...
+      label: "📸 Скриншоты / Медиа"
+      description: "Перетащите сюда скриншоты или другие файлы, которые помогут визуализировать проблему."
+      placeholder: "Вставьте скриншот (Ctrl+V) или перетащите файл..."
     validations:
       required: false
   
